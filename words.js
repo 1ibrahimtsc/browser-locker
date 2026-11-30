@@ -61,3 +61,74 @@ const masterWordList = {
   lifeSafety: ["injury", "damages", "preventable", "snakebite", "avoid"],
   word: ["A", "big", "cat", "jumped", "quickly", "over", "the", "lazy", "dog"],
 };
+
+
+
+const wordMeanings = {
+  // soil1
+  provides: "প্রদান করে",
+  necessary: "প্রয়োজনীয়",
+  nutrients: "পুষ্টি উপাদান",
+  materials: "উপকরণ",
+  concrete: "কংক্রিট",
+  interior: "অভ্যন্তর",
+  garbage: "আবর্জনা",
+  fertility: "উর্বরতা",
+  // soil2
+  observation: "পর্যবেক্ষণ",
+  capacity: "ধারণক্ষমতা",
+  cowdung: "গোবর",
+  pollution: "দূষণ",
+  prevent: "প্রতিরোধ করা",
+  conservation: "সংরক্ষণ",
+  protection: "সুরক্ষা",
+  // hygiene1
+  strengthens: "শক্তিশালী করে",
+  adequate: "পর্যাপ্ত",
+  tiredness: "ক্লান্তি",
+  reduce: "কমানো",
+  stress: "মানসিক চাপ",
+  emphasis: "গুরুত্ব",
+  waterborne: "পানিবাহিত",
+  // hygiene2
+  diseases: "রোগসমূহ",
+  contaminated: "দূষিত",
+  transmission: "সংক্রমণ",
+  prepare: "প্রস্তুত করা",
+  including: "অন্তর্ভুক্ত করে",
+  symptoms: "লক্ষণ",
+  available: "সহজলভ্য",
+  // universe1
+  countless: "অসংখ্য",
+  satellite: "উপগ্রহ",
+  orbiting: "কক্ষপথে ঘুরছে",
+  telescope: "দূরবীক্ষণ যন্ত্র",
+  appears: "দেখা যায়",
+  periods: "সময়কাল",
+  asteroids: "গ্রহাণু",
+  distance: "দূরত্ব",
+  // universe2
+  mercury: "বুধ গ্রহ",
+  venus: "শুক্র গ্রহ",
+  numerous: "বহু",
+  pattern: "নকশা",
+  constellation: "তারামণ্ডল",
+  belongs: "অন্তর্গত",
+  exists: "বিদ্যমান আছে",
+  // lifeSafety
+  injury: "আঘাত",
+  damages: "ক্ষতি করে",
+  preventable: "প্রতিরোধযোগ্য",
+  snakebite: "সাপের কামড়",
+  avoid: "এড়িয়ে চলা",
+  // word
+  a: "একটি",
+  big: "বড়",
+  cat: "বিড়াল",
+  jumped: "লাফ দিল",
+  quickly: "দ্রুত",
+  over: "উপর দিয়ে",
+  the: "সেই",
+  lazy: "অলস",
+  dog: "কুকুর",
+};

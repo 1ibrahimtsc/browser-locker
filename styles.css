@@ -80,3 +80,10 @@ button:disabled {
 .correct {
   background-color: #d3f9d8;
 }
+
+#meaning {
+  margin-top: 10px;
+  font-size: 28px;
+  font-weight: bold;
+  color: #065f46;
+}

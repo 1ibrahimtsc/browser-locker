@@ -6,6 +6,20 @@ const message = document.querySelector("#message");
 const timer = document.querySelector("#timer");
 const submitBtn = document.querySelector("#submitBtn");
 
+const meaningDiv = document.querySelector("#meaning");
+
+// ---------- বাংলা voice খোঁজা ----------
+let bengaliVoice = null;
+let voiceWarned = false;
+
+function loadVoices() {
+  const voices = speechSynthesis.getVoices();
+  bengaliVoice =
+    voices.find((v) => v.lang.toLowerCase().startsWith("bn")) || null;
+}
+loadVoices();
+speechSynthesis.addEventListener("voiceschanged", loadVoices);
+
 // ================== কনফিগ ==================
 const TIME_LIMIT_S = 500; // এক রাউন্ডে টাইপ করার সময়
 const COOLDOWN_S = 20; // সময় শেষ হলে এত সেকেন্ড অপেক্ষা, তারপর নতুন রাউন্ড
@@ -155,10 +169,34 @@ function liveUpdate() {
 // ---------- উচ্চারণ ----------
 
 function speakWord(word) {
-  speechSynthesis.cancel(); // আগের উচ্চারণ জমে না থেকে বন্ধ হয়
-  const utterance = new SpeechSynthesisUtterance(word);
-  utterance.lang = "en-US"; // চাইলে "bn-BD"
-  speechSynthesis.speak(utterance);
+  const key = word.toLowerCase();
+  const meaning = wordMeanings[key];
+  const isRequired = required.has(key);
+
+  speechSynthesis.cancel(); // আগেরটা বন্ধ
+
+  // ১. ইংরেজি উচ্চারণ (একটু ধীরে)
+  const en = new SpeechSynthesisUtterance(word);
+  en.lang = "en-US";
+  en.rate = 0.85;
+  speechSynthesis.speak(en);
+
+  // ২. বাংলা অর্থ (শুধু তালিকার সঠিক শব্দের জন্য)
+  if (isRequired && meaning) {
+    meaningDiv.innerText = `${word} = ${meaning}`;
+
+    if (bengaliVoice) {
+      const bn = new SpeechSynthesisUtterance(meaning);
+      bn.voice = bengaliVoice;
+      bn.lang = bengaliVoice.lang;
+      speechSynthesis.speak(bn);
+    } else if (!voiceWarned) {
+      voiceWarned = true;
+      meaningDiv.innerText += "  (এই কম্পিউটারে বাংলা voice নেই, তাই শুধু লেখা দেখানো হচ্ছে)";
+    }
+  } else {
+    meaningDiv.innerText = "";
+  }
 }
 
 function speakLastWord() {
