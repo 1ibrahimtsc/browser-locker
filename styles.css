@@ -4,54 +4,72 @@ body {
   background: #f3f4f6;
   font-size: 24px;
 }
-textarea {
-  width: 100%;
-  margin-top: 10px;
-  font-size: 24px;
+
+.hint {
+  font-size: 16px;
+  color: #555;
+  margin-top: 0;
 }
+
+#category {
+  margin-bottom: 5px;
+  font-weight: bold;
+}
+
+#wordList {
+  margin-bottom: 10px;
+  padding: 10px;
+  background: #fffbe6;
+  border: 1px solid #ccc;
+  /* কপি করে paste করা আটকাতে */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#inputField {
+  border: 1px solid #ccc;
+  padding: 10px;
+  min-height: 100px;
+  background: #ffffff;
+  color: black;
+  font-family: monospace;
+  font-size: 24px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  outline: none;
+}
+
+#inputField:focus {
+  border-color: #2563eb;
+}
+
+#inputField[contenteditable="false"] {
+  background: #e5e7eb;
+  cursor: not-allowed;
+}
+
 button {
   padding: 8px 16px;
   margin-top: 10px;
+  font-size: 18px;
+  cursor: pointer;
 }
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 #message {
   margin-top: 10px;
   font-weight: bold;
 }
+
 #timer {
   margin-top: 5px;
   font-style: italic;
   color: red;
-}
-
-#inputWrapper {
-  background: #ffffff;
-  border: 1px solid #ccc;
-  padding: 10px;
-  font-family: monospace;
-  font-size: 24px;
-  line-height: 1.5;
-}
-
-#highlightOverlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  color: transparent;
-  pointer-events: none;
-  z-index: 1;
-}
-
-#inputField {
-  position: relative;
-  z-index: 2;
-  background: transparent;
-  color: black;
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  outline: none;
-  min-height: 100px;
 }
 
 .wrong {

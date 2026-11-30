@@ -7,34 +7,18 @@
     <script defer src="words.js"></script>
     <script defer src="utils.js"></script>
     <script defer src="popup.js"></script>
-    <style>
-      #inputField {
-        border: 1px solid #ccc;
-        padding: 10px;
-        min-height: 100px;
-        background: #ffffff;
-        font-family: monospace;
-      }
-      .wrong {
-        color: red;
-        text-decoration: underline;
-      }
-    </style>
   </head>
   <body>
     <h2>🔐 Type all words to unlock the browser</h2>
-    <div id="category" style="margin-bottom: 5px; font-weight: bold"></div>
-    <div
-      id="wordList"
-      style="
-        margin-bottom: 10px;
-        padding: 10px;
-        background: #fffbe6;
-        border: 1px solid #ccc;
-      "
-    ></div>
+    <p class="hint">
+      প্রতিটি শব্দ একবার করে টাইপ করুন · শব্দ শেষে স্পেস দিলে ঠিক/ভুল দেখাবে ·
+      Enter চাপলেও Unlock হবে
+    </p>
 
-    <div id="inputField" contenteditable="true"></div>
+    <div id="category"></div>
+    <div id="wordList"></div>
+
+    <div id="inputField" contenteditable="true" spellcheck="false"></div>
     <br />
     <button id="submitBtn">🔓 Unlock</button>
     <p id="progress"></p>

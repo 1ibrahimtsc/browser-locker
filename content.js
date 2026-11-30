@@ -1,17 +1,18 @@
-chrome.storage.local.get(["unlocked", "lastUnlockTime"], (result) => {
-  const SIX_MINUTES = 1 * 60 * 1000;
-  const now = Date.now();
+// প্রতি ৫ সেকেন্ডে background-কে জিজ্ঞেস করে: এই ট্যাব লক করতে হবে কিনা।
+// লক করার সিদ্ধান্ত ও কাজ background.js-এ হয়।
+const CHECK_EVERY_MS = 5000;
 
-  const shouldLock =
-    !result.unlocked || now - result.lastUnlockTime > SIX_MINUTES;
+const timer = setInterval(ping, CHECK_EVERY_MS);
 
-  if (shouldLock) {
-    chrome.storage.local.set({ unlocked: false }, () => {
-      if (!window.location.href.includes("lock.html")) {
-        chrome.storage.local.set({ lockedUrl: window.location.href }, () => {
-          window.location.href = chrome.runtime.getURL("lock.html");
-        });
-      }
+function ping() {
+  try {
+    chrome.runtime.sendMessage({ type: "CHECK_LOCK" }, () => {
+      void chrome.runtime.lastError; // error চুপচাপ উপেক্ষা
     });
+  } catch (err) {
+    // এক্সটেনশন Reload/Update হলে পুরনো script এখানে আসে, তখন বন্ধ করে দিই
+    clearInterval(timer);
   }
-});
+}
+
+ping();

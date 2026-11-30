@@ -4,83 +4,239 @@ const inputField = document.querySelector("#inputField");
 const progressText = document.querySelector("#progress");
 const message = document.querySelector("#message");
 const timer = document.querySelector("#timer");
+const submitBtn = document.querySelector("#submitBtn");
+
+// ================== কনফিগ ==================
+const TIME_LIMIT_S = 500; // এক রাউন্ডে টাইপ করার সময়
+const COOLDOWN_S = 20; // সময় শেষ হলে এত সেকেন্ড অপেক্ষা, তারপর নতুন রাউন্ড
+// ===========================================
 
 let words = [];
+let required = new Set();
 let category = "";
+let roundStart = Date.now();
+let typingEnabled = true;
+let lastPhase = "typing";
+let tickInterval = null;
+let unlockedDone = false;
 
-chrome.storage.local.get(["attemptCount"], (res) => {
+// ---------- শুরু ----------
+
+async function init() {
+  const res = await chrome.storage.local.get(["attemptCount", "roundStart"]);
   const attemptCount = res.attemptCount || 0;
+
   const result = getWordsForCategory(attemptCount);
   words = result.words;
   category = result.category;
+  required = new Set(words.map((w) => w.toLowerCase()));
 
   categoryDiv.innerText = `Category: ${category}`;
   wordListDiv.innerText = words.join(", ");
+
+  // টাইমার রিলোডে রিসেট হয় না: শুরুর সময় storage-এ থাকে
+  if (res.roundStart) {
+    roundStart = res.roundStart;
+  } else {
+    roundStart = Date.now();
+    await chrome.storage.local.set({ roundStart });
+  }
+
+  tick();
+  tickInterval = setInterval(tick, 1000);
+  inputField.focus();
+}
+
+// অন্য লক-ট্যাব থেকে roundStart বদলালে সিঙ্ক রাখা
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.roundStart && changes.roundStart.newValue) {
+    roundStart = changes.roundStart.newValue;
+  }
 });
 
+// ---------- টাইমার (সময় শেষ → অপেক্ষা → নতুন রাউন্ড) ----------
 
-let timeLeft = 500;
-const countdown = setInterval(() => {
-  timeLeft--;
-  timer.innerText = `⏳ Time left: ${timeLeft}s`;
-  if (timeLeft <= 0) {
-    clearInterval(countdown);
-    message.innerText = "⛔ Time's up!";
-    inputField.setAttribute("contenteditable", "false");
-  }
-}, 1000);
+function setTyping(enabled) {
+  if (typingEnabled === enabled) return;
+  typingEnabled = enabled;
+  inputField.setAttribute("contenteditable", enabled ? "true" : "false");
+  submitBtn.disabled = !enabled;
+  if (enabled) inputField.focus();
+}
 
-// ✅ স্পেস চাপলে সর্বশেষ শব্দ উচ্চারণ
-inputField.addEventListener("keyup", (e) => {
-  if (e.key === " ") {
-    const text = inputField.innerText.trim();
-    const parts = text.split(/\s+/);
-    const lastWord = parts[parts.length - 1];
-    if (lastWord) {
-      speakWord(lastWord);
+function tick() {
+  if (unlockedDone) return;
+
+  const cycle = TIME_LIMIT_S + COOLDOWN_S;
+  const elapsed = Math.floor((Date.now() - roundStart) / 1000) % cycle;
+
+  if (elapsed < TIME_LIMIT_S) {
+    if (lastPhase === "cooldown") {
+      // নতুন রাউন্ড শুরু
+      inputField.textContent = "";
+      progressText.innerText = "";
+      message.innerText = "";
     }
+    lastPhase = "typing";
+    setTyping(true);
+    timer.innerText = `⏳ Time left: ${TIME_LIMIT_S - elapsed}s`;
+  } else {
+    lastPhase = "cooldown";
+    setTyping(false);
+    message.innerText = "⛔ Time's up!";
+    timer.innerText = `🔁 ${cycle - elapsed}s পরে নতুন চেষ্টা শুরু হবে`;
   }
-});
+}
+
+// ---------- কার্সর সেভ/রিস্টোর (লাইভ রঙ করার সময় কার্সর যেন না সরে) ----------
+
+function getCaretOffset(el) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0 || !el.contains(sel.anchorNode)) {
+    return el.textContent.length;
+  }
+  const range = sel.getRangeAt(0);
+  const pre = range.cloneRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(range.endContainer, range.endOffset);
+  return pre.toString().length;
+}
+
+function setCaretOffset(el, offset) {
+  const sel = window.getSelection();
+  const range = document.createRange();
+  let remaining = offset;
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node;
+
+  while ((node = walker.nextNode())) {
+    if (remaining <= node.length) {
+      range.setStart(node, remaining);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return;
+    }
+    remaining -= node.length;
+  }
+
+  range.selectNodeContents(el);
+  range.collapse(false);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+// ---------- রেন্ডার ----------
+
+function render(items) {
+  inputField.textContent = "";
+  for (const item of items) {
+    if (!item.isWord) {
+      if (item.text) inputField.append(document.createTextNode(item.text));
+      continue;
+    }
+    const span = document.createElement("span");
+    if (item.cls) span.className = item.cls;
+    span.textContent = item.text; // textContent: HTML injection নিরাপদ
+    inputField.append(span);
+  }
+}
+
+function liveUpdate() {
+  const text = inputField.textContent;
+  const caret = getCaretOffset(inputField);
+  const { items, validCount } = evaluateInput(text, required, caret, false);
+
+  render(items);
+  setCaretOffset(inputField, caret);
+  progressText.innerText = `${validCount}/${required.size} correct`;
+}
+
+// ---------- উচ্চারণ ----------
 
 function speakWord(word) {
+  speechSynthesis.cancel(); // আগের উচ্চারণ জমে না থেকে বন্ধ হয়
   const utterance = new SpeechSynthesisUtterance(word);
-  utterance.lang = "en-US"; // চাইলে "bn-BD" ব্যবহার করতে পারেন
+  utterance.lang = "en-US"; // চাইলে "bn-BD"
   speechSynthesis.speak(utterance);
 }
 
-document.querySelector("#submitBtn").addEventListener("click", () => {
-  const rawText = inputField.innerText;
-  const userWords = normalizeInput(rawText);
-  const correctWords = words.map((w) => w.toLowerCase());
+function speakLastWord() {
+  const caret = getCaretOffset(inputField);
+  const before = inputField.textContent.slice(0, caret).trim();
+  const last = before.split(/[\s,]+/).pop();
+  if (last) speakWord(last);
+}
 
-  let html = "";
-  let matchedCount = 0;
+// ---------- ইনপুট ইভেন্ট ----------
 
-  userWords.forEach((word) => {
-    const isCorrect = correctWords.includes(word.toLowerCase());
-    if (isCorrect) matchedCount++;
-    html += `<span class="${isCorrect ? "" : "wrong"}">${word}</span> `;
-  });
+inputField.addEventListener("input", (e) => {
+  if (!typingEnabled) return;
+  if (e.inputType === "insertText" && e.data === " ") speakLastWord();
+  liveUpdate();
+});
 
-  inputField.innerHTML = html.trim();
-  progressText.innerText = `${matchedCount}/${words.length} correct`;
-
-  if (matchedCount === words.length) {
-    chrome.storage.local.get(["attemptCount", "lockedUrl"], (res) => {
-      const attemptCount = res.attemptCount || 0;
-      chrome.storage.local.set({
-        unlocked: true,
-        lastUnlockTime: Date.now(),
-        attemptCount: attemptCount + 1,
-      });
-
-      if (res.lockedUrl) {
-        window.location.href = res.lockedUrl;
-      } else {
-        message.innerText = "✅ Unlocked!";
-      }
-    });
-  } else {
-    message.innerText = "❌ Some words are incorrect!";
+inputField.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault(); // নতুন লাইন নয়, Unlock চেষ্টা
+    submit();
   }
 });
+
+// কপি-পেস্ট / ড্র্যাগ-ড্রপ বন্ধ: সব শব্দ টাইপ করতে হবে
+["paste", "drop"].forEach((evt) =>
+  inputField.addEventListener(evt, (e) => {
+    e.preventDefault();
+    message.innerText = "✋ Paste করা যাবে না, নিজে টাইপ করুন";
+  })
+);
+
+// ---------- Unlock ----------
+
+async function unlock() {
+  const { attemptCount = 0 } = await chrome.storage.local.get("attemptCount");
+  await chrome.storage.local.set({
+    unlocked: true,
+    lastUnlockTime: Date.now(),
+    attemptCount: attemptCount + 1,
+  });
+  await chrome.storage.local.remove("roundStart");
+
+  unlockedDone = true;
+  clearInterval(tickInterval);
+  timer.innerText = "";
+  message.innerText = "✅ Unlocked!";
+
+  // background এই ট্যাব (ও অন্য লক-ট্যাব) আসল পেজে ফেরত পাঠাবে
+  chrome.runtime.sendMessage({ type: "UNLOCKED" }, () => {
+    void chrome.runtime.lastError;
+  });
+}
+
+async function submit() {
+  if (!typingEnabled || unlockedDone) return;
+
+  const text = inputField.textContent;
+  const { items, validCount, wrongCount } = evaluateInput(
+    text,
+    required,
+    -1,
+    true
+  );
+
+  render(items);
+  setCaretOffset(inputField, inputField.textContent.length);
+  progressText.innerText = `${validCount}/${required.size} correct`;
+
+  if (validCount === required.size && wrongCount === 0) {
+    await unlock();
+  } else if (wrongCount > 0) {
+    message.innerText = "❌ ভুল বা পুনরাবৃত্ত শব্দ আছে (লাল শব্দগুলো মুছুন)";
+  } else {
+    message.innerText = `⚠️ আরও ${required.size - validCount}টি শব্দ বাকি`;
+  }
+}
+
+submitBtn.addEventListener("click", submit);
+
+init();
