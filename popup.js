@@ -8,6 +8,9 @@ const submitBtn = document.querySelector("#submitBtn");
 
 const meaningDiv = document.querySelector("#meaning");
 
+const budgetDiv = document.querySelector("#budget");
+let limitReached = false;
+
 // ---------- বাংলা voice খোঁজা ----------
 let bengaliVoice = null;
 let voiceWarned = false;
@@ -46,6 +49,18 @@ async function init() {
   required = new Set(words.map((w) => w.toLowerCase()));
 
   categoryDiv.innerText = `Category: ${category}`;
+    const status = await chrome.runtime.sendMessage({ type: "GET_STATUS" });
+  if (status) {
+    if (status.limitReached) {
+      enterLimitMode();
+      return; // টাইমার বা শব্দ কিছুই চালু হবে না
+    }
+    const leftMin = Math.max(
+      0,
+      Math.ceil((status.limitMs - status.usedMs) / 60000)
+    );
+    budgetDiv.innerText = `📊 আজ আর ${leftMin} মিনিট ব্রাউজ করা যাবে`;
+  }
   wordListDiv.innerText = words.join(", ");
 
   // টাইমার রিলোডে রিসেট হয় না: শুরুর সময় storage-এ থাকে
@@ -79,7 +94,7 @@ function setTyping(enabled) {
 }
 
 function tick() {
-  if (unlockedDone) return;
+    if (unlockedDone || limitReached) return;
 
   const cycle = TIME_LIMIT_S + COOLDOWN_S;
   const elapsed = Math.floor((Date.now() - roundStart) / 1000) % cycle;
@@ -229,26 +244,48 @@ inputField.addEventListener("keydown", (e) => {
   })
 );
 
+
+function enterLimitMode() {
+  limitReached = true;
+  setTyping(false);
+  categoryDiv.innerText = "";
+  wordListDiv.style.display = "none";
+  inputField.style.display = "none";
+  submitBtn.style.display = "none";
+  timer.innerText = "";
+  progressText.innerText = "";
+  meaningDiv.innerText = "";
+  budgetDiv.innerText = "";
+  message.innerText =
+    "⛔ আজকের ব্রাউজিং সীমা শেষ। আগামীকাল আবার ব্যবহার করতে পারবেন।";
+}
 // ---------- Unlock ----------
 
 async function unlock() {
-  const { attemptCount = 0 } = await chrome.storage.local.get("attemptCount");
-  await chrome.storage.local.set({
-    unlocked: true,
-    lastUnlockTime: Date.now(),
-    attemptCount: attemptCount + 1,
-  });
-  await chrome.storage.local.remove("roundStart");
+  let res;
+  try {
+    res = await chrome.runtime.sendMessage({ type: "WORDS_OK" });
+  } catch (err) {
+    message.innerText = "⚠️ background-এর সাথে যোগাযোগ হয়নি: " + err.message;
+    return;
+  }
 
-  unlockedDone = true;
-  clearInterval(tickInterval);
-  timer.innerText = "";
-  message.innerText = "✅ Unlocked!";
+  if (!res) {
+    message.innerText =
+      "⚠️ background উত্তর দেয়নি: এক্সটেনশন Reload দিন (পুরনো কোড চলছে হতে পারে)";
+    return;
+  }
 
-  // background এই ট্যাব (ও অন্য লক-ট্যাব) আসল পেজে ফেরত পাঠাবে
-  chrome.runtime.sendMessage({ type: "UNLOCKED" }, () => {
-    void chrome.runtime.lastError;
-  });
+  if (res.ok) {
+    unlockedDone = true;
+    clearInterval(tickInterval);
+    timer.innerText = "";
+    message.innerText = "✅ Unlocked!";
+  } else if (res.reason === "limit") {
+    enterLimitMode();
+  } else {
+    message.innerText = "⚠️ সমস্যা হয়েছে, আবার চেষ্টা করুন";
+  }
 }
 
 async function submit() {

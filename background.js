@@ -1,3 +1,7 @@
+const DAILY_LIMIT_MIN = 90; // দিনে মোট কত মিনিট ব্রাউজ করা যাবে (60 বা 80)
+const RESET_HOUR = 0;       // দিন কখন শুরু ধরা হবে (0 = মধ্যরাত, 4 = ভোর ৪টা)
+const DAILY_LIMIT_MS = DAILY_LIMIT_MIN * 60 * 1000;
+
 // ================== কনফিগ (সময় বদলাতে শুধু এখানে) ==================
 const LOCK_INTERVAL_MS = 10 * 60 * 1000; // আনলকের কতক্ষণ পরে আবার লক হবে (১0 মিনিট)
 const ALARM_NAME = "relockCheck";
@@ -21,6 +25,38 @@ async function isLocked() {
     "lastUnlockTime",
   ]);
   return !unlocked || Date.now() - (lastUnlockTime || 0) > LOCK_INTERVAL_MS;
+}
+
+function todayKey() {
+  const d = new Date(Date.now() - RESET_HOUR * 3600 * 1000);
+  return d.toLocaleDateString("en-CA"); // YYYY-MM-DD
+}
+
+// আজ কত সময় খরচ হয়েছে (নতুন দিনে নিজে থেকে ০ হয়ে যায়)
+async function getUsage() {
+  const { usageDate, usedMs } = await chrome.storage.local.get([
+    "usageDate",
+    "usedMs",
+  ]);
+  if (usageDate !== todayKey()) {
+    await chrome.storage.local.set({ usageDate: todayKey(), usedMs: 0 });
+    return 0;
+  }
+  return usedMs || 0;
+}
+
+async function handleWordsOk() {
+  const used = await getUsage();
+  if (used >= DAILY_LIMIT_MS) return { ok: false, reason: "limit" };
+
+  const { attemptCount = 0 } = await chrome.storage.local.get("attemptCount");
+  await chrome.storage.local.set({
+    unlocked: true,
+    lastUnlockTime: Date.now(),
+    attemptCount: attemptCount + 1,
+    usedMs: used + LOCK_INTERVAL_MS,
+  });
+  return { ok: true };
 }
 
 async function lockTab(tab) {
@@ -141,9 +177,24 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
-  // শুধু lock.html থেকে আসা বার্তা গ্রহণ
-  if (msg.type === "UNLOCKED" && isLockPage(sender.url)) {
-    restoreTabs().then(() => sendResponse({ ok: true }));
+  // লক পেজ জানতে চায়: আজ কত বাকি, সীমা শেষ কিনা
+  if (msg.type === "GET_STATUS" && isLockPage(sender.url)) {
+    getUsage().then((used) =>
+      sendResponse({
+        usedMs: used,
+        limitMs: DAILY_LIMIT_MS,
+        limitReached: used >= DAILY_LIMIT_MS,
+      })
+    );
+    return true;
+  }
+
+  // লক পেজ জানায়: সব শব্দ ঠিক হয়েছে
+  if (msg.type === "WORDS_OK" && isLockPage(sender.url)) {
+    handleWordsOk().then((result) => {
+      sendResponse(result);
+      if (result.ok) restoreTabs(); // উত্তর পাঠানোর পর ট্যাবগুলো ফেরত পাঠানো
+    });
     return true;
   }
 });
